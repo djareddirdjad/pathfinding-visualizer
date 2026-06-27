@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Pathfinding Visualizer</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#0a0a0f;--surface:#111118;--border:#1e1e2e;--text:#e2e2f0;--muted:#6b6b8a;--card:#13131c;
+  --purple:#7c6af7;--green:#4ade80;--orange:#fb923c;--pink:#f472b6;--blue:#38bdf8;--yellow:#facc15}
+body{background:var(--bg);color:var(--text);font-family:'Space Grotesk',sans-serif;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+header{padding:16px 24px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:20px;flex-shrink:0;flex-wrap:wrap}
+header h1{font-size:1.2rem;font-weight:700;letter-spacing:-0.02em}
+header h1 span{color:var(--purple)}
+.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;flex:1}
+.tool-btn{background:var(--surface);border:1px solid var(--border);color:var(--muted);padding:7px 14px;font-size:.8rem;font-family:'JetBrains Mono',monospace;cursor:pointer;border-radius:6px;transition:all .2s;white-space:nowrap}
+.tool-btn:hover{border-color:var(--purple);color:var(--text)}
+.tool-btn.active{border-color:var(--purple);color:var(--purple);background:#1a1a2e}
+.tool-btn.run{background:var(--purple);color:#fff;border-color:var(--purple);font-weight:600}
+.tool-btn.run:hover{opacity:.85}
+.tool-btn.clear{border-color:var(--pink);color:var(--pink)}
+.tool-btn.clear:hover{background:#1f0d1a}
+.sep{width:1px;height:24px;background:var(--border);flex-shrink:0}
+.speed-wrap{display:flex;align-items:center;gap:8px;font-size:.78rem;font-family:'JetBrains Mono',monospace;color:var(--muted)}
+.speed-wrap input{width:80px;accent-color:var(--purple)}
+.body{display:flex;flex:1;overflow:hidden}
+canvas{flex:1;cursor:crosshair;display:block}
+.sidebar{width:260px;background:var(--surface);border-left:1px solid var(--border);display:flex;flex-direction:column;overflow-y:auto;flex-shrink:0}
+.sidebar-section{padding:16px;border-bottom:1px solid var(--border)}
+.sidebar-section h3{font-size:.68rem;text-transform:uppercase;letter-spacing:.12em;color:var(--muted);font-family:'JetBrains Mono',monospace;margin-bottom:12px}
+.legend-item{display:flex;align-items:center;gap:10px;margin-bottom:8px;font-size:.82rem;font-family:'JetBrains Mono',monospace;color:var(--text)}
+.legend-dot{width:12px;height:12px;border-radius:50%;flex-shrink:0}
+.algo-card{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:12px;margin-bottom:10px}
+.algo-card h4{font-size:.78rem;font-weight:700;font-family:'JetBrains Mono',monospace;margin-bottom:8px}
+.algo-stat{display:flex;justify-content:space-between;font-size:.75rem;font-family:'JetBrains Mono',monospace;padding:3px 0;color:var(--muted)}
+.algo-stat span:last-child{color:var(--text);font-weight:600}
+.algo-card.dijkstra h4{color:var(--purple)}
+.algo-card.bfs h4{color:var(--green)}
+.algo-card.dfs h4{color:var(--orange)}
+.hint{font-size:.75rem;color:var(--muted);font-family:'JetBrains Mono',monospace;line-height:1.6}
+.hint b{color:var(--text)}
+.status-bar{padding:8px 16px;font-size:.75rem;font-family:'JetBrains Mono',monospace;color:var(--muted);border-top:1px solid var(--border);flex-shrink:0}
+.weight-input-wrap{display:none;position:fixed;background:var(--card);border:1px solid var(--purple);border-radius:8px;padding:14px;z-index:100;flex-direction:column;gap:8px}
+.weight-input-wrap input{background:var(--surface);border:1px solid var(--border);color:var(--text);padding:6px 10px;font-family:'JetBrains Mono',monospace;border-radius:4px;width:80px;outline:none}
+.weight-input-wrap button{background:var(--purple);color:#fff;border:none;padding:6px 12px;border-radius:4px;cursor:pointer;font-family:'JetBrains Mono',monospace;font-size:.82rem}
+</style>
+</head>
+<body>
+<header>
+  <h1>Path<span>finder</span></h1>
+  <div class="toolbar">
+    <button class="tool-btn active" id="btn-node" onclick="setTool('node')">+ Node</button>
+    <button class="tool-btn" id="btn-edge" onclick="setTool('edge')">+ Edge</button>
+    <button class="tool-btn" id="btn-start" onclick="setTool('start')">Set Start</button>
+    <button class="tool-btn" id="btn-end" onclick="setTool('end')">Set End</button>
+    <button class="tool-btn" id="btn-delete" onclick="setTool('delete')">Delete</button>
+    <div class="sep"></div>
+    <button class="tool-btn run" onclick="runAll()">▶ Run All</button>
+    <button class="tool-btn clear" onclick="clearGraph()">✕ Clear</button>
+    <button class="tool-btn" onclick="loadDemo()">Load Demo</button>
+    <div class="sep"></div>
+    <div class="speed-wrap">
+      <span>speed</span>
+      <input type="range" id="speed" min="1" max="10" value="5"/>
+    </div>
+  </div>
+</header>
+<div class="body">
+  <canvas id="canvas"></canvas>
+  <div class="sidebar">
+    <div class="sidebar-section">
+      <h3>Results</h3>
+      <div class="algo-card dijkstra">
+        <h4>Dijkstra</h4>
+        <div class="algo-stat"><span>visited</span><span id="d-visited">—</span></div>
+        <div class="algo-stat"><span>path length</span><span id="d-path">—</span></div>
+        <div class="algo-stat"><span>cost</span><span id="d-cost">—</span></div>
+        <div class="algo-stat"><span>status</span><span id="d-status">idle</span></div>
+      </div>
+      <div class="algo-card bfs">
+        <h4>BFS</h4>
+        <div class="algo-stat"><span>visited</span><span id="b-visited">—</span></div>
+        <div class="algo-stat"><span>path length</span><span id="b-path">—</span></div>
+        <div class="algo-stat"><span>cost</span><span id="b-cost">—</span></div>
+        <div class="algo-stat"><span>status</span><span id="b-status">idle</span></div>
+      </div>
+      <div class="algo-card dfs">
+        <h4>DFS</h4>
+        <div class="algo-stat"><span>visited</span><span id="f-visited">—</span></div>
+        <div class="algo-stat"><span>path length</span><span id="f-path">—</span></div>
+        <div class="algo-stat"><span>cost</span><span id="f-cost">—</span></div>
+        <div class="algo-stat"><span>status</span><span id="f-status">idle</span></div>
+      </div>
+    </div>
+    <div class="sidebar-section">
+      <h3>Legend</h3>
+      <div class="legend-item"><div class="legend-dot" style="background:#7c6af7"></div>Dijkstra visited</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#4ade80"></div>BFS visited</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#fb923c"></div>DFS visited</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#fff"></div>Path found</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#facc15"></div>Start node</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#f472b6"></div>End node</div>
+    </div>
+    <div class="sidebar-section">
+      <h3>How to use</h3>
+      <div class="hint">
+        <b>+ Node</b> — click canvas to place<br>
+        <b>+ Edge</b> — click two nodes to connect; set weight<br>
+        <b>Set Start/End</b> — click a node<br>
+        <b>Delete</b> — click node or edge<br>
+        <b>▶ Run All</b> — watch all 3 race
+      </div>
+    </div>
+  </div>
+</div>
+<div class="status-bar" id="status">// place nodes to begin</div>
+
+<div class="weight-input-wrap" id="weight-popup">
+  <span style="font-size:.78rem;color:#6b6b8a;font-family:'JetBrains Mono',monospace">edge weight</span>
+  <input type="number" id="weight-val" value="1" min="1" max="99"/>
+  <button onclick="confirmEdge()">Add Edge</button>
+</div>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const NODE_R = 20;
+
+let nodes = [], edges = [], tool = 'node';
+let startNode = null, endNode = null;
+let edgeFirst = null;
+let pendingEdge = null;
+let animRunning = false;
+
+function resize(){
+  canvas.width = canvas.offsetWidth;
+  canvas.height = canvas.offsetHeight;
+  draw();
+}
+window.addEventListener('resize', resize);
+resize();
+
+function setTool(t){
+  tool = t;
+  edgeFirst = null;
+  ['node','edge','start','end','delete'].forEach(x=>{
+    document.getElementById('btn-'+x).classList.toggle('active', x===t);
+  });
+  setStatus(`tool: ${t}`);
+}
+
+function setStatus(msg){ document.getElementById('status').textContent = '// ' + msg; }
+
+function getNode(x,y){
+  return nodes.find(n=>Math.hypot(n.x-x,n.y-y)<NODE_R+4);
+}
+
+function getEdgeNear(x,y){
+  for(let e of edges){
+    const a=nodes[e.a], b=nodes[e.b];
+    if(!a||!b) continue;
+    const dx=b.x-a.x, dy=b.y-a.y;
+    const len=Math.hypot(dx,dy);
+    if(len===0) continue;
+    const t=Math.max(0,Math.min(1,((x-a.x)*dx+(y-a.y)*dy)/(len*len)));
+    const px=a.x+t*dx, py=a.y+t*dy;
+    if(Math.hypot(x-px,y-py)<8) return e;
+  }
+  return null;
+}
+
+canvas.addEventListener('click', e=>{
+  if(animRunning) return;
+  const rect=canvas.getBoundingClientRect();
+  const x=e.clientX-rect.left, y=e.clientY-rect.top;
+  const hit = getNode(x,y);
+
+  if(tool==='node'){
+    if(!hit){
+      nodes.push({x,y,id:nodes.length});
+      setStatus(`node ${nodes.length-1} placed`);
+      draw();
+    }
+  } else if(tool==='edge'){
+    if(hit){
+      if(!edgeFirst){ edgeFirst=hit; setStatus(`edge: select second node`); draw(); }
+      else if(edgeFirst!==hit){
+        pendingEdge={a:nodes.indexOf(edgeFirst),b:nodes.indexOf(hit)};
+        const popup=document.getElementById('weight-popup');
+        popup.style.display='flex';
+        popup.style.left=(e.clientX+10)+'px';
+        popup.style.top=(e.clientY-20)+'px';
+        document.getElementById('weight-val').value=1;
+        document.getElementById('weight-val').focus();
+        edgeFirst=null;
+      }
+    }
+  } else if(tool==='start'){
+    if(hit){ startNode=hit; setStatus(`start → node ${nodes.indexOf(hit)}`); draw(); }
+  } else if(tool==='end'){
+    if(hit){ endNode=hit; setStatus(`end → node ${nodes.indexOf(hit)}`); draw(); }
+  } else if(tool==='delete'){
+    if(hit){
+      const idx=nodes.indexOf(hit);
+      nodes.splice(idx,1);
+      edges=edges.filter(e=>e.a!==idx&&e.b!==idx).map(e=>({
+        ...e,
+        a:e.a>idx?e.a-1:e.a,
+        b:e.b>idx?e.b-1:e.b
+      }));
+      if(startNode===hit) startNode=null;
+      if(endNode===hit) endNode=null;
+      nodes.forEach((n,i)=>n.id=i);
+      setStatus('node deleted');
+      draw();
+    } else {
+      const e=getEdgeNear(x,y);
+      if(e){ edges.splice(edges.indexOf(e),1); setStatus('edge deleted'); draw(); }
+    }
+  }
+});
+
+function confirmEdge(){
+  if(!pendingEdge) return;
+  const w=parseInt(document.getElementById('weight-val').value)||1;
+  // avoid duplicate
+  const exists=edges.find(e=>(e.a===pendingEdge.a&&e.b===pendingEdge.b)||(e.a===pendingEdge.b&&e.b===pendingEdge.a));
+  if(!exists) edges.push({...pendingEdge,w});
+  pendingEdge=null;
+  document.getElementById('weight-popup').style.display='none';
+  setStatus(`edge added (weight ${w})`);
+  draw();
+}
+
+document.getElementById('weight-val').addEventListener('keydown',e=>{if(e.key==='Enter')confirmEdge();});
+
+// ── Draw ──────────────────────────────────────────────────────────
+let visitedD=new Set(), visitedB=new Set(), visitedF=new Set();
+let pathD=[], pathB=[], pathF=[];
+
+function draw(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  // edges
+  for(let e of edges){
+    const a=nodes[e.a], b=nodes[e.b];
+    if(!a||!b) continue;
+    const onPathD=pathD.length&&pathInEdge(pathD,e.a,e.b);
+    const onPathB=pathB.length&&pathInEdge(pathB,e.a,e.b);
+    const onPathF=pathF.length&&pathInEdge(pathF,e.a,e.b);
+    ctx.beginPath();
+    ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y);
+    if(onPathD||onPathB||onPathF){
+      ctx.strokeStyle='#fff'; ctx.lineWidth=3;
+    } else {
+      ctx.strokeStyle='#2a2a3e'; ctx.lineWidth=2;
+    }
+    ctx.stroke();
+    // arrow
+    drawArrow(a,b);
+    // weight label
+    const mx=(a.x+b.x)/2, my=(a.y+b.y)/2;
+    ctx.fillStyle='#6b6b8a';
+    ctx.font='11px JetBrains Mono';
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText(e.w,mx,my-10);
+  }
+
+  // nodes
+  for(let i=0;i<nodes.length;i++){
+    const n=nodes[i];
+    const inD=visitedD.has(i), inB=visitedB.has(i), inF=visitedF.has(i);
+    const isStart=n===startNode, isEnd=n===endNode;
+    const onPathD=pathD.includes(i), onPathB=pathB.includes(i), onPathF=pathF.includes(i);
+
+    let fill='#1e1e2e', stroke='#3a3a5e', strokeW=2;
+    if(isStart){fill='#2a2a00';stroke='#facc15';strokeW=3;}
+    else if(isEnd){fill='#2a0a1a';stroke='#f472b6';strokeW=3;}
+    else if(onPathD||onPathB||onPathF){fill='#fff';stroke='#fff';}
+    else if(inD&&inB&&inF){fill='#1a1020';stroke='#888';}
+    else if(inD){fill='#1a1535';stroke='#7c6af7';}
+    else if(inB){fill='#0d1f0d';stroke='#4ade80';}
+    else if(inF){fill='#1f1000';stroke='#fb923c';}
+    else if(n===edgeFirst){fill='#1a1535';stroke='#7c6af7';strokeW=3;}
+
+    ctx.beginPath();
+    ctx.arc(n.x,n.y,NODE_R,0,Math.PI*2);
+    ctx.fillStyle=fill; ctx.fill();
+    ctx.strokeStyle=stroke; ctx.lineWidth=strokeW; ctx.stroke();
+
+    ctx.fillStyle=(onPathD||onPathB||onPathF)?'#0a0a0f':'#e2e2f0';
+    ctx.font='bold 11px JetBrains Mono';
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText(i,n.x,n.y);
+  }
+}
+
+function pathInEdge(path,a,b){
+  for(let i=0;i<path.length-1;i++){
+    if((path[i]===a&&path[i+1]===b)||(path[i]===b&&path[i+1]===a)) return true;
+  }
+  return false;
+}
+
+function drawArrow(a,b){
+  const dx=b.x-a.x, dy=b.y-a.y;
+  const len=Math.hypot(dx,dy); if(len===0) return;
+  const ux=dx/len, uy=dy/len;
+  const ex=b.x-ux*NODE_R, ey=b.y-uy*NODE_R;
+  const angle=Math.atan2(dy,dx);
+  ctx.save();
+  ctx.translate(ex,ey);
+  ctx.rotate(angle);
+  ctx.beginPath();
+  ctx.moveTo(0,0); ctx.lineTo(-10,-5); ctx.lineTo(-10,5);
+  ctx.closePath();
+  ctx.fillStyle='#3a3a5e'; ctx.fill();
+  ctx.restore();
+}
+
+// ── Algorithms ────────────────────────────────────────────────────
+function buildAdj(){
+  const adj={};
+  nodes.forEach((_,i)=>adj[i]=[]);
+  edges.forEach(e=>{
+    adj[e.a].push({to:e.b,w:e.w});
+    adj[e.b].push({to:e.a,w:e.w});
+  });
+  return adj;
+}
+
+function dijkstra(src,dst,adj){
+  const dist={}, prev={}, visited=[];
+  nodes.forEach((_,i)=>dist[i]=Infinity);
+  dist[src]=0;
+  const pq=[[0,src]];
+  const steps=[];
+  while(pq.length){
+    pq.sort((a,b)=>a[0]-b[0]);
+    const [d,u]=pq.shift();
+    if(d>dist[u]) continue;
+    visited.push(u);
+    steps.push({visited:[...visited]});
+    if(u===dst) break;
+    for(let {to,w} of adj[u]){
+      if(dist[u]+w<dist[to]){
+        dist[to]=dist[u]+w;
+        prev[to]=u;
+        pq.push([dist[to],to]);
+      }
+    }
+  }
+  const path=[];
+  let cur=dst;
+  while(cur!==undefined){path.unshift(cur);cur=prev[cur];}
+  if(path[0]!==src) return {steps,path:[],cost:Infinity};
+  return {steps,path,cost:dist[dst]};
+}
+
+function bfs(src,dst,adj){
+  const visited=[], prev={}, queue=[src], seen=new Set([src]);
+  const steps=[];
+  while(queue.length){
+    const u=queue.shift();
+    visited.push(u);
+    steps.push({visited:[...visited]});
+    if(u===dst) break;
+    for(let {to} of adj[u]){
+      if(!seen.has(to)){seen.add(to);prev[to]=u;queue.push(to);}
+    }
+  }
+  const path=[];
+  let cur=dst;
+  while(cur!==undefined){path.unshift(cur);cur=prev[cur];}
+  if(path[0]!==src) return {steps,path:[],cost:0};
+  const cost=path.reduce((s,_,i)=>i===0?s:s+(edges.find(e=>(e.a===path[i-1]&&e.b===path[i])||(e.b===path[i-1]&&e.a===path[i]))?.w||0),0);
+  return {steps,path,cost};
+}
+
+function dfs(src,dst,adj){
+  const visited=[], prev={}, stack=[src], seen=new Set([src]);
+  const steps=[];
+  let found=false;
+  while(stack.length){
+    const u=stack.pop();
+    visited.push(u);
+    steps.push({visited:[...visited]});
+    if(u===dst){found=true;break;}
+    for(let {to} of [...adj[u]].reverse()){
+      if(!seen.has(to)){seen.add(to);prev[to]=u;stack.push(to);}
+    }
+  }
+  const path=[];
+  if(found){
+    let cur=dst;
+    while(cur!==undefined){path.unshift(cur);cur=prev[cur];}
+    if(path[0]!==src) path.length=0;
+  }
+  const cost=path.reduce((s,_,i)=>i===0?s:s+(edges.find(e=>(e.a===path[i-1]&&e.b===path[i])||(e.b===path[i-1]&&e.a===path[i]))?.w||0),0);
+  return {steps,path,cost};
+}
+
+async function runAll(){
+  if(animRunning) return;
+  if(!startNode||!endNode){setStatus('set start and end nodes first');return;}
+  if(nodes.length<2){setStatus('need at least 2 nodes');return;}
+
+  animRunning=true;
+  visitedD=new Set(); visitedB=new Set(); visitedF=new Set();
+  pathD=[]; pathB=[]; pathF=[];
+
+  const src=nodes.indexOf(startNode), dst=nodes.indexOf(endNode);
+  const adj=buildAdj();
+
+  const resD=dijkstra(src,dst,adj);
+  const resB=bfs(src,dst,adj);
+  const resF=dfs(src,dst,adj);
+
+  const maxSteps=Math.max(resD.steps.length,resB.steps.length,resF.steps.length);
+  const delay=()=>Math.max(10,200-parseInt(document.getElementById('speed').value)*18);
+
+  setStatus('running...');
+
+  for(let i=0;i<maxSteps;i++){
+    if(i<resD.steps.length) visitedD=new Set(resD.steps[i].visited);
+    if(i<resB.steps.length) visitedB=new Set(resB.steps[i].visited);
+    if(i<resF.steps.length) visitedF=new Set(resF.steps[i].visited);
+
+    updateStats(resD,resB,resF,i);
+    draw();
+    await sleep(delay());
+  }
+
+  pathD=resD.path; pathB=resB.path; pathF=resF.path;
+  draw();
+  updateStats(resD,resB,resF,maxSteps,true);
+  setStatus('done — white nodes show found paths');
+  animRunning=false;
+}
+
+function updateStats(resD,resB,resF,step,final=false){
+  const vd=step<resD.steps.length?resD.steps[step].visited.length:resD.steps[resD.steps.length-1]?.visited.length||0;
+  const vb=step<resB.steps.length?resB.steps[step].visited.length:resB.steps[resB.steps.length-1]?.visited.length||0;
+  const vf=step<resF.steps.length?resF.steps[step].visited.length:resF.steps[resF.steps.length-1]?.visited.length||0;
+
+  document.getElementById('d-visited').textContent=vd;
+  document.getElementById('b-visited').textContent=vb;
+  document.getElementById('f-visited').textContent=vf;
+
+  if(final){
+    document.getElementById('d-path').textContent=resD.path.length?resD.path.length-1+' edges':'none';
+    document.getElementById('b-path').textContent=resB.path.length?resB.path.length-1+' edges':'none';
+    document.getElementById('f-path').textContent=resF.path.length?resF.path.length-1+' edges':'none';
+    document.getElementById('d-cost').textContent=resD.cost===Infinity?'∞':resD.cost;
+    document.getElementById('b-cost').textContent=resB.cost||'—';
+    document.getElementById('f-cost').textContent=resF.cost||'—';
+    document.getElementById('d-status').textContent=resD.path.length?'✓ found':'✗ none';
+    document.getElementById('b-status').textContent=resB.path.length?'✓ found':'✗ none';
+    document.getElementById('f-status').textContent=resF.path.length?'✓ found':'✗ none';
+  }
+}
+
+function sleep(ms){return new Promise(r=>setTimeout(r,ms));}
+
+function clearGraph(){
+  if(animRunning) return;
+  nodes=[]; edges=[]; startNode=null; endNode=null;
+  visitedD=new Set(); visitedB=new Set(); visitedF=new Set();
+  pathD=[]; pathB=[]; pathF=[];
+  ['d','b','f'].forEach(p=>{
+    document.getElementById(p+'-visited').textContent='—';
+    document.getElementById(p+'-path').textContent='—';
+    document.getElementById(p+'-cost').textContent='—';
+    document.getElementById(p+'-status').textContent='idle';
+  });
+  setStatus('cleared');
+  draw();
+}
+
+function loadDemo(){
+  clearGraph();
+  const cx=canvas.width/2, cy=canvas.height/2;
+  nodes=[
+    {x:cx-200,y:cy,id:0},
+    {x:cx-80,y:cy-120,id:1},
+    {x:cx-80,y:cy+120,id:2},
+    {x:cx+60,y:cy-60,id:3},
+    {x:cx+60,y:cy+60,id:4},
+    {x:cx+200,y:cy,id:5},
+  ];
+  edges=[
+    {a:0,b:1,w:4},{a:0,b:2,w:2},
+    {a:1,b:3,w:5},{a:2,b:4,w:3},
+    {a:1,b:2,w:1},{a:3,b:4,w:2},
+    {a:3,b:5,w:6},{a:4,b:5,w:1},
+  ];
+  startNode=nodes[0]; endNode=nodes[5];
+  setStatus('demo loaded — hit ▶ Run All');
+  draw();
+}
+</script>
+</body>
+</html>
